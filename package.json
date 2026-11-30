@@ -33,7 +33,7 @@
     "release:dry": "node ./scripts/release.mjs patch --dry"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.1.0",
     "@kamod-ch/brand": "^0.4.0"
   }
 }
