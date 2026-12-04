@@ -1,6 +1,6 @@
 {
   "name": "@kamod-ch/state",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tiny, typed reducer state management built for Preact.",
   "keywords": ["preact", "state", "reducer", "actions", "typescript", "kamod"],
   "type": "module",
