@@ -11,6 +11,79 @@ jobs:
       contents: write
       pull-requests: write
       id-token: write
-    uses: kamod-ch/.github/.github/workflows/release.yml@main
+    uses: kamod-ch/.github/.github/workflows/release.yml@eba78e8929dfdfb5569bbafa10cb42dad25ef14e
+    with:
+      node_version: '24'
     secrets:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+
+  ensure-github-release:
+    name: Ensure Git tag and GitHub Release
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read package metadata
+        id: package
+        shell: bash
+        run: |
+          name=$(node -p "require('./packages/core/package.json').name")
+          version=$(node -p "require('./packages/core/package.json').version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for npm publication
+        id: npm
+        shell: bash
+        env:
+          PACKAGE_NAME: ${{ steps.package.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          for attempt in {1..6}; do
+            if npm view "$PACKAGE_NAME@$PACKAGE_VERSION" version >/dev/null 2>&1; then
+              echo "published=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+
+          echo "published=false" >> "$GITHUB_OUTPUT"
+          echo "$PACKAGE_NAME@$PACKAGE_VERSION is not published; no tag or release needed."
+
+      - name: Create missing tag and GitHub Release
+        if: steps.npm.outputs.published == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_NAME: ${{ steps.package.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          tag="v$PACKAGE_VERSION"
+
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            release_commit=$(git log -G "\"version\": \"$PACKAGE_VERSION\"" --format=%H -- packages/core/package.json | head -n 1)
+            if [ -z "$release_commit" ]; then
+              echo "Could not find the commit that introduced $PACKAGE_NAME@$PACKAGE_VERSION."
+              exit 1
+            fi
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" "$release_commit" -m "chore(release): $tag"
+            git push origin "$tag"
+          fi
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" \
+              --verify-tag \
+              --title "$tag" \
+              --notes "Published to npm: https://www.npmjs.com/package/$PACKAGE_NAME/v/$PACKAGE_VERSION" \
+              --generate-notes \
+              --latest
+          fi
