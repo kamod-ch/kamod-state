@@ -18,7 +18,7 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@kamod-ch/preactpress": "^3.3.2",
+    "@kamod-ch/preactpress": "^3.3.3",
     "typescript": "~7.0.2"
   }
 }
